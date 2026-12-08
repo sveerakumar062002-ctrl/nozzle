@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nozzle Optimizer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{
+  --ink:#0b0f19;--ink2:#374151;--mute:#6b7280;
+  --line:#d5dae2;--line2:#edf0f4;--soft:#f6f8fb;
+  --blue:#1d4ed8;--blue-d:#1e3a8a;--blue-l:#eef3ff;
+  --red:#c81e1e;--red-l:#fdf1f1;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{color-scheme:light;background:#fff}
+body{background:#fff;color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--blue)}
+button{font:inherit;cursor:pointer}
+[hidden]{display:none!important}
+
+/* header */
+.top{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:16px;height:58px}
+.wrap{max-width:1360px;margin:0 auto;padding:0 20px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);font-weight:700;font-size:17px;letter-spacing:-.01em}
+.brand svg{flex:none}
+nav{margin-left:auto;display:flex;gap:4px}
+nav a{padding:7px 14px;border-radius:6px;text-decoration:none;color:var(--ink2);font-weight:500}
+nav a:hover{background:var(--soft)}
+nav a.on{color:var(--blue);background:var(--blue-l)}
+
+/* intro */
+.intro{padding:26px 0 18px;border-bottom:1px solid var(--line2);margin-bottom:20px}
+.intro h1{font-size:28px;letter-spacing:-.02em;line-height:1.2}
+.intro h1 span{color:var(--red)}
+.intro p{color:var(--ink2);max-width:780px;margin-top:6px}
+
+/* layout */
+.layout{display:grid;grid-template-columns:340px minmax(0,1fr);gap:22px;align-items:start;padding-bottom:40px}
+@media (max-width:980px){.layout{grid-template-columns:minmax(0,1fr)}}
+
+/* inputs */
+.inputs{border:1px solid var(--line);border-radius:10px;background:#fff;position:sticky;top:74px;max-height:calc(100vh - 90px);overflow:auto}
+@media (max-width:980px){.inputs{position:static;max-height:none}}
+.grp{padding:14px 16px;border-bottom:1px solid var(--line2)}
+.grp:last-of-type{border-bottom:none}
+.grp h3{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--blue-d);margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.grp h3 i{display:inline-block;width:18px;height:18px;border-radius:50%;background:var(--blue);color:#fff;font-style:normal;font-size:10px;text-align:center;line-height:18px;letter-spacing:0}
+.f{display:block;margin-bottom:10px}
+.f>span{display:block;font-size:12.5px;color:var(--ink2);margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.f>span b{float:right}
+.f>span b{font-weight:600;color:var(--blue);font-family:var(--mono);font-size:12px}
+.in{display:flex;align-items:stretch;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#fff}
+.in:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px rgba(29,78,216,.12)}
+.in input,.in select{flex:1;min-width:0;border:none;outline:none;padding:7px 10px;font:inherit;font-family:var(--mono);font-size:13px;color:var(--ink);background:transparent}
+.in select{font-family:inherit;font-size:13.5px}
+.in em{font-style:normal;font-size:12px;color:var(--mute);background:var(--soft);border-left:1px solid var(--line);padding:7px 9px;white-space:nowrap}
+input.bad{background:var(--red-l)!important;color:var(--red)!important}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.seg{display:flex;border:1px solid var(--line);border-radius:7px;padding:3px;gap:3px;margin-bottom:10px;background:var(--soft)}
+.seg button{flex:1;border:none;background:transparent;padding:6px 4px;border-radius:5px;font-size:12.5px;color:var(--ink2)}
+.seg button.on{background:#fff;color:var(--blue);font-weight:600;box-shadow:0 0 0 1px var(--line)}
+.hint{font-size:11.5px;color:var(--mute);margin:-4px 0 10px}
+.chk{display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--ink2);margin-bottom:10px}
+.chk input{accent-color:var(--blue);width:15px;height:15px}
+input[type=range]{width:100%;accent-color:var(--blue)}
+details.adv{margin-top:2px}
+details.adv summary{cursor:pointer;font-size:12.5px;color:var(--blue);font-weight:500;margin-bottom:8px}
+.actions{padding:14px 16px;border-top:1px solid var(--line);display:flex;gap:8px;position:sticky;bottom:0;background:#fff}
+.btn{border:1px solid var(--blue);background:var(--blue);color:#fff;padding:9px 14px;border-radius:7px;font-weight:600;font-size:13px}
+.btn:hover{background:var(--blue-d)}
+.btn.ghost{background:#fff;color:var(--blue)}
+.btn.ghost:hover{background:var(--blue-l)}
+.btn.sm{padding:6px 11px;font-size:12.5px;font-weight:500}
+.actions .btn{flex:1}
+
+/* outputs */
+.status{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid}
+.badge::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.b-opt{color:var(--blue);border-color:var(--blue);background:var(--blue-l)}
+.b-over,.b-sep{color:var(--red);border-color:var(--red);background:var(--red-l)}
+.b-under{color:var(--ink);border-color:var(--ink);background:#fff}
+.status .meta{font-size:12.5px;color:var(--mute)}
+.msgs{margin-bottom:14px;display:flex;flex-direction:column;gap:6px}
+.msg{border-left:3px solid var(--ink);background:var(--soft);padding:8px 12px;font-size:12.5px;color:var(--ink2);border-radius:0 6px 6px 0}
+.msg.err{border-color:var(--red);background:var(--red-l);color:var(--red)}
+.msg.warn{border-color:var(--red)}
+.msg.info{border-color:var(--blue)}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:16px;overflow-x:auto}
+.tabs button{border:none;background:none;padding:10px 14px;font-size:13.5px;color:var(--ink2);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.tabs button.on{color:var(--blue);border-bottom-color:var(--blue);font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:18px}
+.kpi{border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.kpi .k{font-size:11.5px;color:var(--mute)}
+.kpi .v{font-family:var(--mono);font-size:19px;font-weight:600;color:var(--ink);margin-top:2px;white-space:nowrap}
+.kpi .v small{font-size:11.5px;color:var(--mute);font-weight:400;margin-left:3px}
+.kpi.hl{border-color:var(--blue);background:var(--blue-l)}
+.kpi.hl .v{color:var(--blue-d)}
+.kpi.rd .v{color:var(--red)}
+.card{border:1px solid var(--line);border-radius:10px;margin-bottom:16px;overflow:hidden}
+.card h4{font-size:13px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--soft);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.card h4 .r{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.card .body{padding:14px}
+.scroll{overflow-x:auto}
+table.d{width:100%;border-collapse:collapse;font-size:12.5px}
+table.d th{text-align:right;font-weight:600;color:var(--ink2);padding:8px 12px;border-bottom:1px solid var(--line);white-space:nowrap;background:#fff}
+table.d td{text-align:right;padding:6px 12px;border-bottom:1px solid var(--line2);font-family:var(--mono);white-space:nowrap}
+table.d th:first-child,table.d td:first-child{text-align:left}
+table.d td:first-child{font-family:inherit;color:var(--ink2)}
+table.d tr:last-child td{border-bottom:none}
+table.d td.b{color:var(--blue-d);font-weight:600}
+table.d td.rd{color:var(--red);font-weight:600}
+table.d td.u{color:var(--mute);font-family:inherit;text-align:left}
+.coordbox{max-height:520px;overflow:auto}
+.coordbox th{position:sticky;top:0;z-index:1}
+tr.throat td{background:var(--red-l)}
+tr.exit td{background:var(--blue-l)}
+.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:0 24px}
+.kv div{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line2);font-size:12.5px}
+.kv div span{color:var(--ink2)}
+.kv div b{font-family:var(--mono);font-weight:600}
+.opt{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;align-items:end}
+.opt .kpi{margin:0}
+.drawbox{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+.drawbox svg{display:block;width:100%;height:auto}
+.method{font-size:13.5px;color:var(--ink2)}
+.method h5{font-size:13px;color:var(--ink);margin:14px 0 6px}
+.method h5:first-child{margin-top:0}
+.method ul{padding-left:18px}
+.method li{margin-bottom:5px}
+.method code{font-family:var(--mono);font-size:12px;background:var(--soft);padding:1px 4px;border-radius:3px}
+
+/* creator */
+.profile{max-width:860px;margin:36px auto 60px}
+.pcard{border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.pband{height:8px;background:linear-gradient(90deg,var(--blue) 0 70%,var(--red) 70% 100%)}
+.phead{display:flex;gap:22px;align-items:center;padding:28px 30px;border-bottom:1px solid var(--line2);flex-wrap:wrap}
+.avatar{width:92px;height:92px;border-radius:50%;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:700;letter-spacing:.02em;flex:none;box-shadow:inset 0 0 0 4px #fff,0 0 0 2px var(--blue)}
+.phead h2{font-size:26px;letter-spacing:-.02em;line-height:1.2}
+.phead .pos{color:var(--blue-d);font-weight:600;margin-top:4px}
+.phead .pos span{color:var(--red)}
+.pbody{padding:24px 30px 30px;display:grid;grid-template-columns:1fr 1fr;gap:26px}
+@media (max-width:720px){.pbody{grid-template-columns:1fr}.phead{padding:22px}.pbody{padding:20px 22px 24px}}
+.pbody h3{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--blue-d);margin-bottom:10px}
+.contact{display:flex;flex-direction:column;gap:10px}
+.crow{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.crow .ic{width:34px;height:34px;border-radius:8px;background:var(--blue-l);color:var(--blue);display:flex;align-items:center;justify-content:center;flex:none}
+.crow .t{font-size:11.5px;color:var(--mute)}
+.crow .v{font-weight:600}
+.crow .v a{word-break:break-all}
+.crow>div:nth-child(2){min-width:0}
+.crow .v a{text-decoration:none}
+.crow .btn{margin-left:auto}
+.tags{display:flex;flex-wrap:wrap;gap:8px}
+.tags span{border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:12.5px;color:var(--ink2)}
+.tags span:nth-child(3n+1){border-color:var(--blue);color:var(--blue-d)}
+.about{grid-column:1/-1;border-top:1px solid var(--line2);padding-top:20px;color:var(--ink2)}
+.about p+p{margin-top:8px}
+
+footer{border-top:1px solid var(--line);padding:18px 0;color:var(--mute);font-size:12.5px}
+footer .wrap{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:8px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:50}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#/">
+      <svg width="34" height="26" viewBox="0 0 34 26" aria-hidden="true">
+        <path d="M2 6h8c3 0 4 4 6 6 2-2 5-10 16-11v24C21 24 18 16 16 14c-2 2-3 6-6 6H2z" fill="none" stroke="#1d4ed8" stroke-width="2" stroke-linejoin="round"/>
+        <line x1="1" y1="13" x2="33" y2="13" stroke="#c81e1e" stroke-width="1.6" stroke-dasharray="3 2"/>
+      </svg>
+      Nozzle Optimizer
+    </a>
+    <nav>
+      <a href="#/" data-route="home">Optimizer</a>
+      <a href="#/creator" data-route="creator">Creator</a>
+    </nav>
+  </div>
+</header>
+
+<!-- ═════════════ OPTIMIZER PAGE ═════════════ -->
+<main id="page-home" class="wrap">
+  <section class="intro">
+    <h1>Nozzle <span>Optimizer</span></h1>
+    <p>Enter the propellant, chamber conditions and nozzle shape. The tool sizes the thrust chamber, generates the complete contour from injector face to nozzle exit, and estimates delivered performance using quasi-one-dimensional isentropic flow.</p>
+  </section>
+
+  <div class="layout">
+    <!-- INPUTS -->
+    <form class="inputs" id="form" onsubmit="return false">
+      <div class="grp">
+        <h3><i>1</i>Propellant</h3>
+        <label class="f"><span>Fuel / oxidizer</span>
+          <div class="in"><select id="prop"></select></div>
+        </label>
+        <p class="hint" id="propNote"></p>
+        <label class="f"><span>Chamber temperature T<sub>c</sub></span><div class="in"><input id="tc" type="number" step="10"><em>K</em></div></label>
+        <div class="row2">
+          <label class="f"><span>Specific heat ratio γ</span><div class="in"><input id="gam" type="number" step="0.01"></div></label>
+          <label class="f"><span>Molar mass</span><div class="in"><input id="mw" type="number" step="0.1"><em>g/mol</em></div></label>
+        </div>
+      </div>
+
+      <div class="grp">
+        <h3><i>2</i>Combustion chamber</h3>
+        <div class="row2">
+          <label class="f"><span>Chamber pressure</span><div class="in"><input id="pc" type="number" step="0.1" value="7"><em>MPa</em></div></label>
+          <label class="f"><span>c* efficiency</span><div class="in"><input id="eta" type="number" step="0.5" value="98"><em>%</em></div></label>
+        </div>
+        <div class="row2">
+          <label class="f"><span>Contraction A<sub>c</sub>/A<sub>t</sub></span><div class="in"><input id="ec" type="number" step="0.1" value="4"></div></label>
+          <label class="f"><span>Char. length L*</span><div class="in"><input id="lstar" type="number" step="0.05"><em>m</em></div></label>
+        </div>
+        <label class="f"><span>Convergent half-angle</span><div class="in"><input id="conv" type="number" step="1" value="30"><em>deg</em></div></label>
+      </div>
+
+      <div class="grp">
+        <h3><i>3</i>Throat sizing</h3>
+        <div class="seg" data-group="size">
+          <button type="button" data-val="dt" class="on">Throat diameter</button>
+          <button type="button" data-val="thrust">Target thrust</button>
+        </div>
+        <label class="f" id="fDt"><span>Throat diameter</span><div class="in"><input id="dt" type="number" step="1" value="100"><em>mm</em></div></label>
+        <label class="f" id="fThr" hidden><span>Thrust at design altitude</span><div class="in"><input id="thr" type="number" step="1" value="100"><em>kN</em></div></label>
+      </div>
+
+      <div class="grp">
+        <h3><i>4</i>Expansion &amp; altitude</h3>
+        <label class="f"><span>Design altitude</span><div class="in"><input id="alt" type="number" step="1" value="0"><em>km</em></div></label>
+        <label class="chk"><input type="checkbox" id="vac"><span>Design for vacuum (P<sub>a</sub> = 0)</span></label>
+        <div class="seg" data-group="exp">
+          <button type="button" data-val="eps" class="on">Area ratio</button>
+          <button type="button" data-val="opt">Optimum</button>
+          <button type="button" data-val="pe">Exit pressure</button>
+        </div>
+        <label class="f" id="fEps"><span>Expansion ratio ε = A<sub>e</sub>/A<sub>t</sub></span><div class="in"><input id="eps" type="number" step="0.5" value="12"></div></label>
+        <label class="f" id="fPe" hidden><span>Exit pressure</span><div class="in"><input id="pe" type="number" step="1" value="101.325"><em>kPa</em></div></label>
+        <p class="hint" id="fOpt" hidden>ε is chosen so that exit pressure equals ambient pressure at the design altitude (maximum thrust coefficient).</p>
+      </div>
+
+      <div class="grp">
+        <h3><i>5</i>Nozzle shape</h3>
+        <div class="seg" data-group="shape">
+          <button type="button" data-val="bell" class="on">Bell (Rao)</button>
+          <button type="button" data-val="cone">Conical</button>
+        </div>
+        <label class="f" id="fPct"><span>Bell length (of 15° cone) <b id="pctV">80 %</b></span><input id="pct" type="range" min="60" max="90" step="1" value="80"></label>
+        <label class="f" id="fCone" hidden><span>Divergent half-angle <b id="coneV">15.0°</b></span><input id="cone" type="range" min="5" max="30" step="0.5" value="15"></label>
+        <details class="adv">
+          <summary>Contour details</summary>
+          <div class="row2">
+            <label class="f"><span>Upstream throat R / r<sub>t</sub></span><div class="in"><input id="ru" type="number" step="0.05" value="1.5"></div></label>
+            <label class="f"><span>Downstream R / r<sub>t</sub></span><div class="in"><input id="rd" type="number" step="0.01" value="0.382"></div></label>
+          </div>
+          <div class="row2">
+            <label class="f"><span>Chamber fillet R / r<sub>t</sub></span><div class="in"><input id="rf" type="number" step="0.1" value="1.0"></div></label>
+            <label class="f"><span>Divergent points</span><div class="in"><input id="npts" type="number" step="10" value="100"></div></label>
+          </div>
+        </details>
+      </div>
+
+      <div class="actions">
+        <button type="button" class="btn" id="calcBtn">Calculate</button>
+        <button type="button" class="btn ghost" id="resetBtn">Reset</button>
+      </div>
+    </form>
+
+    <!-- OUTPUTS -->
+    <section>
+      <div class="status" id="status"></div>
+      <div class="msgs" id="msgs"></div>
+      <div class="tabs" id="tabs">
+        <button class="on" data-tab="perf">Performance</button>
+        <button data-tab="coord">Coordinates</button>
+        <button data-tab="draw">Drawing</button>
+        <button data-tab="alt">Altitude</button>
+        <button data-tab="method">Method</button>
+      </div>
+
+      <div class="tab" id="tab-perf">
+        <div class="kpis" id="kpis"></div>
+        <div class="card"><h4>Optimization at design altitude</h4><div class="body" id="optBox"></div></div>
+        <div class="card"><h4>Performance — ideal vs delivered</h4><div class="scroll"><table class="d" id="perfTbl"></table></div></div>
+        <div class="card"><h4>Flow conditions at key stations</h4><div class="scroll"><table class="d" id="stTbl"></table></div></div>
+        <div class="card"><h4>Thrust-chamber geometry</h4><div class="body"><div class="kv" id="geoKV"></div></div></div>
+      </div>
+
+      <div class="tab" id="tab-coord" hidden>
+        <div class="card">
+          <h4><span id="coordTitle">Contour coordinates</span>
+            <span class="r">
+              <button class="btn sm ghost" data-exp="csv">CSV</button>
+              <button class="btn sm ghost" data-exp="xlsx">Excel report</button>
+              <button class="btn sm ghost" data-exp="sw">SolidWorks curve</button>
+              <button class="btn sm" data-exp="copy">Copy table</button>
+            </span>
+          </h4>
+          <div class="coordbox"><table class="d" id="coordTbl"></table></div>
+        </div>
+        <p class="hint" style="margin:0">Origin at the throat; X is axial (positive downstream), R is the wall radius of the gas-side contour. Mach, pressure and temperature are quasi-1D values from the local area ratio.</p>
+      </div>
+
+      <div class="tab" id="tab-draw" hidden>
+        <div class="card">
+          <h4>Thrust-chamber profile (true scale)<span class="r"><button class="btn sm ghost" data-exp="svg">Download SVG</button></span></h4>
+          <div class="drawbox" id="drawBox" style="border:none;border-radius:0"></div>
+        </div>
+      </div>
+
+      <div class="tab" id="tab-alt" hidden>
+        <div class="card"><h4>Delivered specific impulse vs altitude</h4><div class="body" id="altChart"></div></div>
+        <div class="card"><h4>Altitude performance</h4><div class="scroll"><table class="d" id="altTbl"></table></div></div>
+      </div>
+
+      <div class="tab" id="tab-method" hidden>
+        <div class="card"><h4>Method, assumptions and references</h4><div class="body method">
+          <h5>Flow model</h5>
+          <ul>
+            <li>Calorically perfect gas with frozen composition; quasi-one-dimensional isentropic expansion. Chamber pressure is taken as the stagnation pressure at the nozzle inlet.</li>
+            <li>Ideal characteristic velocity <code>c* = √(γRT<sub>c</sub>) / [γ (2/(γ+1))^((γ+1)/(2(γ−1)))]</code>; delivered c* = η<sub>c*</sub> × ideal.</li>
+            <li>Thrust coefficient <code>C<sub>F</sub> = λ·C<sub>F,mom</sub> + (P<sub>e</sub> − P<sub>a</sub>)/P<sub>c</sub> · ε</code>. The divergence factor λ acts on the momentum term only.</li>
+            <li>Mass flow <code>ṁ = P<sub>c</sub>A<sub>t</sub>/c*</code>, thrust <code>F = C<sub>F</sub>P<sub>c</sub>A<sub>t</sub></code>, specific impulse <code>I<sub>sp</sub> = C<sub>F</sub>c*/g<sub>0</sub></code>.</li>
+          </ul>
+          <h5>Contour</h5>
+          <ul>
+            <li>Chamber: cylinder of radius r<sub>t</sub>√(A<sub>c</sub>/A<sub>t</sub>), whose length is set so the volume up to the throat matches L*·A<sub>t</sub>; fillet arc, straight convergent cone, then a 1.5 r<sub>t</sub> upstream throat arc (all adjustable).</li>
+            <li>Bell: Rao thrust-optimised parabolic approximation — 0.382 r<sub>t</sub> downstream throat arc to the inflection angle θ<sub>n</sub>, then a quadratic Bézier to the exit angle θ<sub>e</sub>. θ<sub>n</sub> and θ<sub>e</sub> are interpolated from Rao chart data (ε 4–100, 60–90 % length); outside that ε range the nearest chart values are used and flagged.</li>
+            <li>Bell length <code>L<sub>n</sub> = K [ (√ε − 1) r<sub>t</sub> + 1.5 r<sub>t</sub>(sec 15° − 1) ] / tan 15°</code>, K = length fraction.</li>
+            <li>Conical λ = (1 + cos α)/2. Bell λ is an estimate from length fraction (0.977 at 60 % to 0.987 at 90 %).</li>
+          </ul>
+          <h5>Environment and checks</h5>
+          <ul>
+            <li>Ambient pressure from the US Standard Atmosphere 1976 up to 86 km, exponential decay above.</li>
+            <li>Flow separation is flagged with the Summerfield criterion (P<sub>e</sub> &lt; 0.4 P<sub>a</sub>). Thrust and I<sub>sp</sub> for separated conditions are attached-flow values and are not physically valid.</li>
+            <li>Propellant presets are representative effective values at a typical mixture ratio. For design work, enter T<sub>c</sub>, γ and molar mass from NASA CEA at your actual O/F and P<sub>c</sub>. Two-phase losses (aluminised solids) and boundary-layer, kinetic and heat-loss effects are not modelled beyond η<sub>c*</sub> and λ.</li>
+          </ul>
+          <h5>References</h5>
+          <ul>
+            <li>G. V. R. Rao, “Exhaust nozzle contour for optimum thrust,” <i>Jet Propulsion</i> 28(6), 1958.</li>
+            <li>D. K. Huzel &amp; D. H. Huang, <i>Modern Engineering for Design of Liquid-Propellant Rocket Engines</i>, AIAA, 1992.</li>
+            <li>G. P. Sutton &amp; O. Biblarz, <i>Rocket Propulsion Elements</i>, 9th ed., Wiley, 2017.</li>
+            <li>NOAA/NASA/USAF, <i>U.S. Standard Atmosphere, 1976</i>.</li>
+          </ul>
+        </div></div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- ═════════════ CREATOR PAGE ═════════════ -->
+<main id="page-creator" class="wrap" hidden>
+  <section class="profile">
+    <div class="pcard">
+      <div class="pband"></div>
+      <div class="phead">
+        <div class="avatar" id="cInit">VS</div>
+        <div>
+          <h2 id="cName"></h2>
+          <div class="pos" id="cPos"></div>
+        </div>
+      </div>
+      <div class="pbody">
+        <div>
+          <h3>Contact</h3>
+          <div class="contact">
+            <div class="crow">
+              <div class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></div>
+              <div><div class="t">Email</div><div class="v"><a id="cMail"></a></div></div>
+              <button class="btn sm ghost" id="cCopy" type="button">Copy</button>
+            </div>
+            <div class="crow">
+              <div class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V8l8-4 8 4v12"/><path d="M9 20v-6h6v6"/></svg></div>
+              <div><div class="t">Position</div><div class="v" id="cPos2"></div></div>
+            </div>
+          </div>
+        </div>
+        <div>
+          <h3>Research areas</h3>
+          <div class="tags" id="cTags"></div>
+        </div>
+        <div class="about">
+          <h3>About this tool</h3>
+          <p>Nozzle Optimizer was developed to give a fast, transparent first-pass design of rocket thrust-chamber contours: sizing, full wall coordinates ready for CAD, and delivered performance across altitude from a handful of fundamental inputs.</p>
+          <p>All equations, assumptions and references are listed on the Method tab of the optimizer. <a href="#/">Open the optimizer →</a></p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Nozzle Optimizer · v5.0</span>
+    <span>Created by <a href="#/creator" id="fName"></a></span>
+  </div>
+</footer>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ═══════════════ CREATOR DETAILS (edit here) ═══════════════ */
+const CREATOR={
+  name:'Veerakumar Selvaraj',
+  initials:'VS',
+  position:'Researcher — Aerospace Engineering and Combustion System Design',
+  email:'your.email@example.com',
+  areas:['Rocket propulsion & nozzle design','Combustion system design','Hydrogen & ammonia combustion','Gas turbine combustion','Computational fluid dynamics','Compressible aerodynamics','Soot & emission diagnostics','Alternative aviation fuels']
+};
+
+/* ═══════════════ CONSTANTS & DATA ═══════════════ */
+const G0=9.80665, RU=8314.462618, PSL=101325, DEG=Math.PI/180;
+const PROPS={
+  'lox-rp1':{name:'LOX / RP-1 (kerosene)',of:'2.6',Tc:3670,g:1.22,mw:22.5,ls:1.1},
+  'lox-lh2':{name:'LOX / LH2 (hydrogen)',of:'6.0',Tc:3500,g:1.22,mw:12.0,ls:0.9},
+  'lox-ch4':{name:'LOX / CH4 (methane)',of:'3.4',Tc:3550,g:1.22,mw:20.0,ls:1.0},
+  'lox-eth':{name:'LOX / Ethanol',of:'1.5',Tc:3300,g:1.22,mw:22.0,ls:1.2},
+  'n2o4-udmh':{name:'N2O4 / UDMH (storable)',of:'2.6',Tc:3400,g:1.23,mw:22.5,ls:0.9},
+  'h2o2-rp1':{name:'H2O2 (90 %) / RP-1',of:'7.0',Tc:2900,g:1.20,mw:21.5,ls:1.0},
+  'n2o-htpb':{name:'N2O / HTPB (hybrid)',of:'7.0',Tc:3200,g:1.23,mw:24.5,ls:1.0},
+  'apcp':{name:'APCP (AP / Al / HTPB solid)',of:'—',Tc:3300,g:1.20,mw:26.0,ls:1.0},
+  'custom':{name:'Custom properties'}
+};
+/* Rao thrust-optimised parabola angles (deg) vs area ratio */
+const RAO={eps:[4,5,10,20,30,40,50,100],
+  60:{tn:[26.5,28.0,32.0,35.0,36.2,37.1,37.8,40.0],te:[20.5,20.5,16.0,14.5,14.0,13.5,13.0,11.2]},
+  80:{tn:[21.5,23.0,26.3,28.8,30.0,31.0,31.5,33.5],te:[14.0,13.0,11.0,9.0,8.5,8.0,7.5,7.0]},
+  90:{tn:[20.0,21.0,24.0,27.0,28.5,29.5,30.2,32.0],te:[11.5,10.5,8.0,7.0,6.5,6.0,6.0,6.0]}};
+const BELL_LAM={pct:[60,70,80,90],lam:[0.977,0.982,0.985,0.987]};
+/* US Standard Atmosphere 1976: [base geopotential alt m, T K, lapse K/m, P Pa] */
+const ATM=[[0,288.15,-0.0065,101325],[11000,216.65,0,22632.06],[20000,216.65,0.001,5474.889],[32000,228.65,0.0028,868.0187],[47000,270.65,0,110.9063],[51000,270.65,-0.0028,66.93887],[71000,214.65,-0.002,3.956420]];
+
+/* ═══════════════ PHYSICS ═══════════════ */
+function atmP(zkm){
+  const z=Math.max(0,zkm)*1000, r0=6356766, h=r0*z/(r0+z), Ra=287.0528;
+  if(h>=84852) return 0.3733836*Math.exp(-(h-84852)*G0/(Ra*186.946));
+  let L=ATM[0]; for(const b of ATM) if(h>=b[0]) L=b;
+  const [hb,Tb,lr,Pb]=L, dh=h-hb;
+  return lr===0 ? Pb*Math.exp(-G0*dh/(Ra*Tb)) : Pb*Math.pow((Tb+lr*dh)/Tb,-G0/(Ra*lr));
+}
+const fM=(M,g)=>1+0.5*(g-1)*M*M;
+const PR=(M,g)=>Math.pow(fM(M,g),-g/(g-1));      // P/P0
+const TR=(M,g)=>1/fM(M,g);                         // T/T0
+const AR=(M,g)=>Math.pow(2/(g+1)*fM(M,g),(g+1)/(2*(g-1)))/M; // A/A*
+function machFromAR(ar,g,sup){
+  if(ar<=1) return 1;
+  let lo,hi;
+  if(sup){lo=1;hi=2;while(AR(hi,g)<ar&&hi<1e4)hi*=2;}else{lo=1e-10;hi=1;}
+  for(let i=0;i<300;i++){
+    const m=0.5*(lo+hi),a=AR(m,g);
+    if(sup){if(a<ar)lo=m;else hi=m;}else{if(a>ar)lo=m;else hi=m;}
+    if(hi-lo<1e-13)break;
+  }
+  return 0.5*(lo+hi);
+}
+const machFromPR=(pr,g)=>Math.sqrt(2/(g-1)*(Math.pow(pr,-(g-1)/g)-1));
+const cfMom=(g,pr)=>Math.sqrt(2*g*g/(g-1)*Math.pow(2/(g+1),(g+1)/(g-1))*(1-Math.pow(pr,(g-1)/g)));
+const cstarIdeal=(g,R,T)=>Math.sqrt(g*R*T)/(g*Math.pow(2/(g+1),(g+1)/(2*(g-1))));
+function lerp(xs,ys,x){
+  if(x<=xs[0])return ys[0]; if(x>=xs[xs.length-1])return ys[ys.length-1];
+  let i=0; while(x>xs[i+1])i++;
+  return ys[i]+(ys[i+1]-ys[i])*(x-xs[i])/(xs[i+1]-xs[i]);
+}
+function raoAngles(eps,pct){
+  const le=Math.log(Math.min(100,Math.max(4,eps))), lx=RAO.eps.map(Math.log);
+  const at=k=>({tn:lerp(lx,RAO[k].tn,le),te:lerp(lx,RAO[k].te,le)});
+  let a,b,t;
+  if(pct<=80){a=at(60);b=at(80);t=(pct-60)/20;}else{a=at(80);b=at(90);t=(pct-80)/10;}
+  return {tn:a.tn+(b.tn-a.tn)*t,te:a.te+(b.te-a.te)*t,clamped:eps<4||eps>100};
+}
+function regime(Pe,Pa){
+  if(Pa<=0) return {k:'under',t:'Under-expanded (vacuum)'};
+  const r=Pe/Pa;
+  if(r<0.4) return {k:'sep',t:'Over-expanded — separation likely'};
+  if(r<0.95) return {k:'over',t:'Over-expanded'};
+  if(r<=1.05) return {k:'opt',t:'Optimally expanded'};
+  return {k:'under',t:'Under-expanded'};
+}
+
+/* Contour: returns geometry in metres, origin at throat */
+function buildContour(I,rt,eps,rao,At){
+  const notes=[];
+  const rc=rt*Math.sqrt(I.ec), re=rt*Math.sqrt(eps), a=I.conv*DEG, oc=1-Math.cos(a);
+  let Ru=I.ru*rt, Rf=I.rf*rt; const Rd=I.rd*rt;
+  const avail=rc-rt;
+  if((Ru+Rf)*oc>0.9*avail){
+    const k=0.9*avail/((Ru+Rf)*oc); Ru*=k; Rf*=k;
+    notes.push(['warn',`Convergent radii were reduced to ${(k*100).toFixed(0)} % of the input values (upstream R = ${(Ru/rt).toFixed(3)} rt, fillet R = ${(Rf/rt).toFixed(3)} rt) so the convergent cone fits within the contraction ratio.`]);
+  }
+  const P1={x:-Ru*Math.sin(a),r:rt+Ru*oc};
+  const yP2=rc-Rf*oc, xP2=P1.x-(yP2-P1.r)/Math.tan(a), xf=xP2-Rf*Math.sin(a);
+  const conv=n=>{
+    const o=[];
+    if(Rf>0){for(let i=0;i<=n;i++){const p=a*i/n;o.push({x:xf+Rf*Math.sin(p),r:rc-Rf+Rf*Math.cos(p)});}}
+    else o.push({x:xf,r:rc});
+    for(let i=1;i<=n;i++){const t=i/n;o.push({x:xP2+(P1.x-xP2)*t,r:yP2+(P1.r-yP2)*t});}
+    for(let i=1;i<=n;i++){const p=a*(1-i/n);o.push({x:-Ru*Math.sin(p),r:rt+Ru*(1-Math.cos(p))});}
+    return o;
+  };
+  // convergent volume (frustum sum, dense)
+  const dense=conv(600); let Vconv=0;
+  for(let i=1;i<dense.length;i++){const p=dense[i-1],q=dense[i];Vconv+=Math.PI*(q.x-p.x)*(p.r*p.r+p.r*q.r+q.r*q.r)/3;}
+  let Lcyl=(I.lstar*At-Vconv)/(Math.PI*rc*rc);
+  if(Lcyl<0){
+    notes.push(['warn',`The convergent section alone exceeds the volume required by L* = ${I.lstar} m, so the cylindrical length is zero and the actual L* is ${(Vconv/At).toFixed(3)} m. Reduce the contraction ratio or increase L*.`]);
+    Lcyl=0;
+  }
+  const xinj=xf-Lcyl;
+  // divergent
+  const th=(I.shape==='bell'?rao.tn:I.cone)*DEG;
+  const N={x:Rd*Math.sin(th),r:rt+Rd*(1-Math.cos(th))};
+  if(N.r>=re) throw new Error('Area ratio is too small for the chosen downstream throat radius and initial wall angle. Increase ε or reduce the downstream radius.');
+  const nArc=Math.max(6,Math.round(I.npts*0.12)), nMain=Math.max(10,I.npts-nArc);
+  const div=[];
+  for(let i=1;i<=nArc;i++){const p=th*i/nArc;div.push({x:Rd*Math.sin(p),r:rt+Rd*(1-Math.cos(p))});}
+  let Ln, Q=null;
+  if(I.shape==='bell'){
+    Ln=(I.pct/100)*((Math.sqrt(eps)-1)*rt+1.5*rt*(1/Math.cos(15*DEG)-1))/Math.tan(15*DEG);
+    const m1=Math.tan(th), m2=Math.tan(rao.te*DEG);
+    const Qx=(re-N.r+m1*N.x-m2*Ln)/(m1-m2), Qy=m1*(Qx-N.x)+N.r;
+    if(!(Ln>N.x&&Qx>N.x&&Qx<Ln)) throw new Error('A bell contour cannot be constructed for this area ratio and length. Use a conical nozzle or increase ε.');
+    Q={x:Qx,r:Qy};
+    for(let i=1;i<=nMain;i++){const t=i/nMain,u=1-t;div.push({x:u*u*N.x+2*u*t*Qx+t*t*Ln,r:u*u*N.r+2*u*t*Qy+t*t*re});}
+  }else{
+    Ln=N.x+(re-N.r)/Math.tan(th);
+    for(let i=1;i<=nMain;i++){const t=i/nMain;div.push({x:N.x+(Ln-N.x)*t,r:N.r+(re-N.r)*t});}
+  }
+  // assemble
+  const nC=Math.max(8,Math.round(I.npts*0.15));
+  const pts=[];
+  const push=(p,s)=>{const l=pts[pts.length-1];if(l&&Math.abs(l.x-p.x)<1e-12&&Math.abs(l.r-p.r)<1e-12)return;pts.push({x:p.x,r:p.r,s});};
+  if(Lcyl>0) push({x:xinj,r:rc},'Chamber');
+  conv(nC).forEach(p=>push(p,'Convergent'));
+  pts[pts.length-1].s='Throat'; pts[pts.length-1].x=0; pts[pts.length-1].r=rt;
+  div.forEach(p=>push(p,'Divergent'));
+  pts[0].s=Lcyl>0?'Injector face':'Injector face';
+  if(Lcyl>0){ pts[1].s='Chamber end'; }
+  pts[pts.length-1].s='Exit plane';
+  return {rt,rc,re,Ru,Rf,Rd,xinj,xf,Lcyl,Lconv:-xf,Ln,Ltot:Ln-xinj,Vc:Vconv+Math.PI*rc*rc*Lcyl,Vconv,thn:I.shape==='bell'?rao.tn:I.cone,the:I.shape==='bell'?rao.te:I.cone,N,Q,pts,notes};
+}
+
+function compute(I){
+  const g=I.g, R=RU/I.mw, Pc=I.Pc*1e6, Tc=I.Tc, eta=I.eta/100;
+  const Pa=I.vac?0:atmP(I.alt);
+  const notes=[];
+  if(Pa>=Pc*PR(1,g)) throw new Error(`Ambient pressure (${(Pa/1e3).toFixed(1)} kPa) is above the critical throat pressure; the nozzle cannot choke. Increase chamber pressure.`);
+  let eps,Me,Pe;
+  if(I.exp==='eps'){eps=I.eps;Me=machFromAR(eps,g,true);Pe=Pc*PR(Me,g);}
+  else if(I.exp==='opt'){
+    if(Pa<=0) throw new Error('Optimum expansion in vacuum needs an infinite area ratio. Choose an area ratio or exit pressure for vacuum designs.');
+    Pe=Pa;Me=machFromPR(Pe/Pc,g);eps=AR(Me,g);
+  }else{
+    Pe=I.Pe*1e3;
+    if(Pe>=Pc*PR(1,g)) throw new Error('Exit pressure must be below the critical (throat) pressure, '+(Pc*PR(1,g)/1e3).toFixed(1)+' kPa.');
+    Me=machFromPR(Pe/Pc,g);eps=AR(Me,g);
+  }
+  if(!(eps>1.05)) throw new Error('Resulting area ratio is too close to 1. Lower the exit pressure or raise the area ratio.');
+  if(eps>1000) throw new Error('Resulting area ratio exceeds 1000. Raise the exit pressure or lower the area ratio.');
+  const pr=Pe/Pc;
+  const csI=cstarIdeal(g,R,Tc), cs=eta*csI;
+  let rao=null, lam;
+  if(I.shape==='bell'){
+    rao=raoAngles(eps,I.pct); lam=lerp(BELL_LAM.pct,BELL_LAM.lam,I.pct);
+    if(rao.clamped) notes.push(['info',`ε = ${eps.toFixed(2)} lies outside the Rao chart range (4–100); the nearest chart angles were used for θn and θe.`]);
+    if(eps<4) notes.push(['info','For area ratios below about 4 a conical nozzle is usually as efficient and simpler to make.']);
+  }else lam=(1+Math.cos(I.cone*DEG))/2;
+  const cm=cfMom(g,pr);
+  const CF=pa=>lam*cm+(Pe-pa)/Pc*eps, CFi=pa=>cm+(Pe-pa)/Pc*eps;
+  let At;
+  if(I.size==='dt') At=Math.PI*Math.pow(I.dt/1000,2)/4;
+  else{
+    const cf=CF(Pa);
+    if(cf<=0) throw new Error('Thrust coefficient at the design altitude is not positive; the nozzle is far over-expanded. Reduce ε.');
+    At=I.F*1e3/(cf*Pc);
+  }
+  const rt=Math.sqrt(At/Math.PI);
+  const geo=buildContour(I,rt,eps,rao,At);
+  notes.push(...geo.notes);
+  const mdot=Pc*At/cs, mdotI=Pc*At/csI;
+  const perf=pa=>{const cf=CF(pa),cfi=CFi(pa),F=cf*Pc*At,Fi=cfi*Pc*At;return {pa,cf,cfi,F,Fi,isp:cf*cs/G0,ispI:cfi*csI/G0,reg:regime(Pe,pa)};};
+  const dsn=perf(Pa), sl=perf(PSL), vac=perf(0);
+  if(dsn.reg.k==='sep') notes.unshift(['err',`At the design altitude Pe/Pa = ${(Pe/Pa).toFixed(3)} (below 0.4): flow separation is likely inside the nozzle. Reduce ε for this altitude.`]);
+  if(!I.vac&&I.alt>0&&sl.reg.k==='sep') notes.push(['warn',`At sea level Pe/Pa = ${(Pe/PSL).toFixed(3)}; this nozzle would separate if fired at sea level. Sea-level values are attached-flow estimates only.`]);
+  if(I.prop==='apcp') notes.push(['info','Aluminised solid propellant: two-phase flow losses are not modelled; expect delivered Isp a few percent lower.']);
+  // stations
+  const Mc=machFromAR(I.ec,g,false);
+  const st=(name,M,A)=>{const T=Tc*TR(M,g),P=Pc*PR(M,g),a=Math.sqrt(g*R*T);return {name,M,P,T,rho:P/(R*T),V:M*a,a,A,D:2*Math.sqrt(A/Math.PI)};};
+  const stations=[st('Chamber (inlet)',Mc,At*I.ec),st('Throat',1,At),st('Exit plane',Me,At*eps)];
+  // per-point flow
+  geo.pts.forEach(p=>{
+    const ar=(p.r/rt)*(p.r/rt);
+    p.ar=ar;
+    p.M=p.s==='Throat'?1:machFromAR(ar,g,p.x>0);
+    p.pr=PR(p.M,g); p.T=Tc*TR(p.M,g);
+  });
+  // optimum at design altitude
+  let opt=null;
+  if(Pa>0){
+    const Mo=machFromPR(Pa/Pc,g), epso=AR(Mo,g);
+    const cmo=cfMom(g,Pa/Pc), cfo=lam*cmo;
+    opt={eps:epso,Me:Mo,isp:cfo*cs/G0,cf:cfo};
+  }
+  return {I,g,R,Pc,Tc,Pa,eps,Me,Pe,pr,csI,cs,lam,rao,cm,At,Ae:At*eps,rt,geo,mdot,mdotI,dsn,sl,vac,stations,opt,notes,perf};
+}
+
+/* ═══════════════ FORMATTING ═══════════════ */
+const fx=(v,d=2)=>(v==null||!isFinite(v))?'—':Number(v).toFixed(d);
+const fa=v=>{if(v==null||!isFinite(v))return '—';const a=Math.abs(v);return a>=1e4?v.toFixed(0):a>=100?v.toFixed(1):a>=10?v.toFixed(2):a>=1?v.toFixed(3):a>=0.01?v.toFixed(4):v.toExponential(3);};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const today=()=>new Date().toISOString().slice(0,10);
+
+/* ═══════════════ UI ═══════════════ */
+const $=id=>document.getElementById(id);
+const S={size:'dt',exp:'eps',shape:'bell'};
+let RES=null, timer=null;
+const DEFAULTS={pc:7,eta:98,ec:4,conv:30,dt:100,thr:100,alt:0,eps:12,pe:101.325,pct:80,cone:15,ru:1.5,rd:0.382,rf:1.0,npts:100};
+
+function readInputs(){
+  const errs=[];
+  document.querySelectorAll('input.bad').forEach(e=>e.classList.remove('bad'));
+  const v=(id,lo,hi,label)=>{const x=parseFloat($(id).value);if(!isFinite(x)||x<lo||x>hi){errs.push(`${label} must be between ${lo} and ${hi}.`);$(id).classList.add('bad');}return x;};
+  const I={prop:$('prop').value,
+    Tc:v('tc',300,6000,'Chamber temperature (K)'), g:v('gam',1.05,1.67,'Specific heat ratio γ'), mw:v('mw',2,100,'Molar mass (g/mol)'),
+    Pc:v('pc',0.05,50,'Chamber pressure (MPa)'), eta:v('eta',80,100,'c* efficiency (%)'), ec:v('ec',1.5,25,'Contraction ratio'),
+    lstar:v('lstar',0.1,5,'L* (m)'), conv:v('conv',15,60,'Convergent half-angle (deg)'),
+    alt:v('alt',0,1000,'Design altitude (km)'), vac:$('vac').checked,
+    size:S.size, exp:S.exp, shape:S.shape,
+    pct:v('pct',60,90,'Bell length (%)'), cone:v('cone',5,30,'Divergent half-angle (deg)'),
+    ru:v('ru',0.2,3,'Upstream throat radius ratio'), rd:v('rd',0.1,2,'Downstream throat radius ratio'), rf:v('rf',0,5,'Chamber fillet radius ratio'),
+    npts:Math.round(v('npts',20,1000,'Divergent points'))};
+  if(S.size==='dt') I.dt=v('dt',0.5,10000,'Throat diameter (mm)'); else I.F=v('thr',0.001,100000,'Target thrust (kN)');
+  if(S.exp==='eps') I.eps=v('eps',1.1,1000,'Expansion ratio'); else if(S.exp==='pe') I.Pe=v('pe',0.001,50000,'Exit pressure (kPa)');
+  return {I,errs};
+}
+
+function setSeg(group,val){
+  S[group]=val;
+  document.querySelectorAll(`.seg[data-group="${group}"] button`).forEach(b=>b.classList.toggle('on',b.dataset.val===val));
+  $('fDt').hidden=S.size!=='dt'; $('fThr').hidden=S.size!=='thrust';
+  $('fEps').hidden=S.exp!=='eps'; $('fPe').hidden=S.exp!=='pe'; $('fOpt').hidden=S.exp!=='opt';
+  $('fPct').hidden=S.shape!=='bell'; $('fCone').hidden=S.shape!=='cone';
+}
+function applyProp(){
+  const p=PROPS[$('prop').value];
+  if(p&&p.Tc){$('tc').value=p.Tc;$('gam').value=p.g;$('mw').value=p.mw;$('lstar').value=p.ls;}
+  updPropNote();
+}
+function updPropNote(){
+  const p=PROPS[$('prop').value];
+  $('propNote').textContent=p&&p.Tc?`Representative values at O/F ≈ ${p.of}. Replace with NASA CEA data for your exact mixture ratio.`:'Enter combustion-product properties (e.g. from NASA CEA).';
+}
+
+function run(){
+  const {I,errs}=readInputs();
+  const msgs=$('msgs');
+  if(errs.length){msgs.innerHTML=errs.map(e=>`<div class="msg err">${esc(e)}</div>`).join('');$('status').innerHTML='';return;}
+  try{RES=compute(I);}
+  catch(e){msgs.innerHTML=`<div class="msg err">${esc(e.message)}</div>`;$('status').innerHTML='';return;}
+  render();
+}
+function schedule(){clearTimeout(timer);timer=setTimeout(run,180);}
+
+function render(){
+  const R=RES,I=R.I,G=R.geo,d=R.dsn;
+  const altLbl=I.vac?'vacuum':`${I.alt} km`;
+  $('status').innerHTML=`<span class="badge b-${d.reg.k}">${d.reg.t}</span><span class="meta">Design point: ${altLbl} · P<sub>a</sub> = ${fa(R.Pa/1e3)} kPa · P<sub>e</sub> = ${fa(R.Pe/1e3)} kPa · ${I.shape==='bell'?`Rao bell ${I.pct} %`:`Conical ${I.cone}°`}</span>`;
+  $('msgs').innerHTML=R.notes.map(n=>`<div class="msg ${n[0]}">${esc(n[1])}</div>`).join('');
+
+  const kp=[
+    ['Thrust · design',fa(d.F/1e3),'kN','hl'],['Isp · design',fx(d.isp,1),'s','hl'],
+    ['Isp · sea level',fx(R.sl.isp,1),'s',R.sl.reg.k==='sep'?'rd':''],['Isp · vacuum',fx(R.vac.isp,1),'s',''],
+    ['Mass flow',fa(R.mdot),'kg/s',''],['Exit Mach',fx(R.Me,3),'',''],
+    ['Area ratio ε',fx(R.eps,2),'',''],['Exit pressure',fa(R.Pe/1e3),'kPa',''],
+    ['Throat Ø',fa(2*G.rt*1e3),'mm',''],['Exit Ø',fa(2*G.re*1e3),'mm',''],
+    ['Nozzle length',fa(G.Ln*1e3),'mm',''],['Total length',fa(G.Ltot*1e3),'mm','']];
+  $('kpis').innerHTML=kp.map(k=>`<div class="kpi ${k[3]}"><div class="k">${k[0]}</div><div class="v">${k[1]}<small>${k[2]}</small></div></div>`).join('');
+
+  // optimization box
+  const ob=$('optBox');
+  if(!R.opt){
+    ob.innerHTML=`<p class="method">In vacuum, thrust coefficient keeps rising with area ratio, so there is no finite optimum. Size ε against nozzle mass and envelope. Current vacuum Isp is <b>${fx(R.vac.isp,1)} s</b> at ε = ${fx(R.eps,2)}.</p>`;
+  }else{
+    const dI=d.isp-R.opt.isp, isOpt=Math.abs(R.eps-R.opt.eps)/R.opt.eps<0.005;
+    ob.innerHTML=`<div class="opt">
+      <div class="kpi"><div class="k">Optimum ε at ${esc(altLbl)}</div><div class="v">${fx(R.opt.eps,2)}</div></div>
+      <div class="kpi"><div class="k">Isp at optimum ε</div><div class="v">${fx(R.opt.isp,1)}<small>s</small></div></div>
+      <div class="kpi ${dI<-0.05?'rd':''}"><div class="k">Current vs optimum</div><div class="v">${dI>=0?'+':''}${fx(dI,2)}<small>s</small></div></div>
+      <div>${isOpt?'<span class="badge b-opt">Current design is optimal</span>':'<button type="button" class="btn" id="applyOpt">Use optimum ε</button>'}</div>
+    </div>`;
+    if(!isOpt) $('applyOpt').onclick=()=>{setSeg('exp','eps');$('eps').value=R.opt.eps.toFixed(3);run();toast('Optimum area ratio applied');};
+  }
+
+  // performance table
+  const pr=(lab,i,dv,u,cls='')=>`<tr><td>${lab}</td><td>${i}</td><td class="${cls||'b'}">${dv}</td><td class="u">${u}</td></tr>`;
+  $('perfTbl').innerHTML=`<thead><tr><th>Quantity</th><th>Ideal</th><th>Delivered</th><th style="text-align:left">Unit</th></tr></thead><tbody>
+    ${pr('Characteristic velocity c*',fx(R.csI,1),fx(R.cs,1),'m/s')}
+    ${pr('Mass flow rate',fa(R.mdotI),fa(R.mdot),'kg/s')}
+    ${pr('Thrust coefficient · design ('+esc(altLbl)+')',fx(d.cfi,4),fx(d.cf,4),'—')}
+    ${pr('Thrust coefficient · sea level',fx(R.sl.cfi,4),fx(R.sl.cf,4),'—',R.sl.reg.k==='sep'?'rd':'')}
+    ${pr('Thrust coefficient · vacuum',fx(R.vac.cfi,4),fx(R.vac.cf,4),'—')}
+    ${pr('Specific impulse · design',fx(d.ispI,1),fx(d.isp,1),'s')}
+    ${pr('Specific impulse · sea level',fx(R.sl.ispI,1),fx(R.sl.isp,1),'s',R.sl.reg.k==='sep'?'rd':'')}
+    ${pr('Specific impulse · vacuum',fx(R.vac.ispI,1),fx(R.vac.isp,1),'s')}
+    ${pr('Thrust · design',fa(d.Fi/1e3),fa(d.F/1e3),'kN')}
+    ${pr('Thrust · sea level',fa(R.sl.Fi/1e3),fa(R.sl.F/1e3),'kN',R.sl.reg.k==='sep'?'rd':'')}
+    ${pr('Thrust · vacuum',fa(R.vac.Fi/1e3),fa(R.vac.F/1e3),'kN')}
+    ${pr('Effective exhaust velocity · vacuum',fx(R.vac.ispI*G0,1),fx(R.vac.isp*G0,1),'m/s')}
+    ${pr('Divergence factor λ','1.0000',fx(R.lam,4),'—')}
+    ${pr('c* efficiency','100.0',fx(I.eta,1),'%')}
+    ${pr('Gas constant R',fx(R.R,2),fx(R.R,2),'J/(kg·K)')}
+  </tbody>`;
+
+  // stations
+  $('stTbl').innerHTML=`<thead><tr><th>Station</th><th>Mach</th><th>Pressure (kPa)</th><th>Temperature (K)</th><th>Density (kg/m³)</th><th>Velocity (m/s)</th><th>Sound speed (m/s)</th><th>Area (cm²)</th><th>Diameter (mm)</th></tr></thead><tbody>${R.stations.map(s=>`<tr><td>${s.name}</td><td>${fx(s.M,4)}</td><td>${fa(s.P/1e3)}</td><td>${fx(s.T,1)}</td><td>${fa(s.rho)}</td><td>${fx(s.V,1)}</td><td>${fx(s.a,1)}</td><td>${fa(s.A*1e4)}</td><td>${fa(s.D*1e3)}</td></tr>`).join('')}</tbody>`;
+
+  // geometry
+  const gk=[['Throat diameter Dt',fa(2*G.rt*1e3)+' mm'],['Throat area At',fa(R.At*1e4)+' cm²'],['Exit diameter De',fa(2*G.re*1e3)+' mm'],['Exit area Ae',fa(R.Ae*1e4)+' cm²'],
+    ['Chamber diameter Dc',fa(2*G.rc*1e3)+' mm'],['Contraction ratio Ac/At',fx(I.ec,2)],['Expansion ratio ε',fx(R.eps,3)],
+    ['Cylinder length',fa(G.Lcyl*1e3)+' mm'],['Convergent length',fa(G.Lconv*1e3)+' mm'],['Divergent (nozzle) length',fa(G.Ln*1e3)+' mm'],['Total chamber + nozzle length',fa(G.Ltot*1e3)+' mm'],
+    ['Chamber volume to throat',fa(G.Vc*1e6)+' cm³'],['Actual L*',fx(G.Vc/R.At,3)+' m'],
+    ['Upstream throat radius',fa(G.Ru*1e3)+' mm'],['Downstream throat radius',fa(G.Rd*1e3)+' mm'],['Chamber fillet radius',fa(G.Rf*1e3)+' mm'],
+    [I.shape==='bell'?'Initial wall angle θn':'Divergent half-angle α',fx(G.thn,2)+'°'],[I.shape==='bell'?'Exit wall angle θe':'Exit wall angle',fx(G.the,2)+'°'],
+    ['Contour points',String(G.pts.length)]];
+  $('geoKV').innerHTML=gk.map(k=>`<div><span>${k[0]}</span><b>${k[1]}</b></div>`).join('');
+
+  renderCoords(); renderDrawing(); renderAlt();
+}
+
+function renderCoords(){
+  const R=RES,G=R.geo;
+  $('coordTitle').textContent=`Contour coordinates — ${G.pts.length} points`;
+  $('coordTbl').innerHTML=`<thead><tr><th>#</th><th style="text-align:left">Section</th><th>X from throat (mm)</th><th>X from injector (mm)</th><th>R (mm)</th><th>D (mm)</th><th>A/At</th><th>Mach</th><th>P/Pc</th><th>P (kPa)</th><th>T (K)</th></tr></thead><tbody>${G.pts.map((p,i)=>`<tr class="${p.s==='Throat'?'throat':p.s==='Exit plane'?'exit':''}"><td>${i+1}</td><td style="text-align:left;font-family:inherit;color:${p.s==='Throat'?'var(--red)':p.s==='Exit plane'?'var(--blue-d)':'var(--ink2)'}">${p.s}</td><td>${(p.x*1e3).toFixed(4)}</td><td>${((p.x-G.xinj)*1e3).toFixed(4)}</td><td class="b">${(p.r*1e3).toFixed(4)}</td><td>${(2*p.r*1e3).toFixed(4)}</td><td>${p.ar.toFixed(4)}</td><td>${p.M.toFixed(4)}</td><td>${p.pr.toFixed(5)}</td><td>${fa(p.pr*R.Pc/1e3)}</td><td>${p.T.toFixed(1)}</td></tr>`).join('')}</tbody>`;
+}
+
+/* ═══════════════ DRAWING ═══════════════ */
+function svgDrawing(){
+  const R=RES,I=R.I,G=R.geo,pts=G.pts;
+  const x0=G.xinj*1e3, x1=G.Ln*1e3, rmax=Math.max(G.rc,G.re)*1e3;
+  const W=1000,mL=110,mR=130,mT=96,mB=232;
+  let s=(W-mL-mR)/(x1-x0); const maxH=400; if(2*rmax*s>maxH) s=maxH/(2*rmax);
+  const dw=(x1-x0)*s, ox=mL+((W-mL-mR)-dw)/2, H=mT+2*rmax*s+mB, cy=mT+rmax*s;
+  const X=x=>ox+(x-x0)*s, Yu=r=>cy-r*s, Yl=r=>cy+r*s;
+  const P=pts.map(p=>({x:p.x*1e3,r:p.r*1e3}));
+  const up=P.map((p,i)=>`${i?'L':'M'}${X(p.x).toFixed(2)},${Yu(p.r).toFixed(2)}`).join('');
+  const lo=P.map((p,i)=>`${i?'L':'M'}${X(p.x).toFixed(2)},${Yl(p.r).toFixed(2)}`).join('');
+  const fill=up+[...P].reverse().map(p=>`L${X(p.x).toFixed(2)},${Yl(p.r).toFixed(2)}`).join('')+'Z';
+  const B='#1d4ed8',K='#0b0f19',RD='#c81e1e';
+  const rc=G.rc*1e3,rt=G.rt*1e3,re=G.re*1e3;
+  const xThr=X(0),xEx=X(x1),xIn=X(x0),xF=X(G.xf*1e3);
+  const dimV=(x,y1,y2,lab,side)=>{const ty=(y1+y2)/2,tx=side==='r'?x+16:x-8;
+    return `<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="${B}" stroke-width="1" marker-start="url(#aS)" marker-end="url(#aE)"/><text x="${tx}" y="${ty}" text-anchor="middle" font-size="12" fill="${B}" font-weight="600" transform="rotate(-90 ${tx} ${ty})">${lab}</text>`;};
+  const dimH=(xa,xb,y,lab)=>{const w=xb-xa;if(w<2)return '';const t=w>78?`<text x="${(xa+xb)/2}" y="${y-6}" text-anchor="middle" font-size="12" fill="${B}" font-weight="600">${lab}</text>`:'';
+    return `<line x1="${xa}" y1="${y}" x2="${xb}" y2="${y}" stroke="${B}" stroke-width="1" marker-start="url(#aS)" marker-end="url(#aE)"/>${t}`;};
+  const ext=(x,y1,y2)=>`<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="${K}" stroke-width="0.6" stroke-dasharray="2 2"/>`;
+  const yBot=Yl(rmax), r1=yBot+30, r2=yBot+62;
+  let dims='';
+  dims+=ext(xIn,Yl(rc)+4,r2+4)+ext(xThr,Yl(rt)+4,r2+4)+ext(xEx,Yl(re)+4,r2+4);
+  if(G.Lcyl>0){dims+=ext(xF,Yl(rc)+4,r1+4)+dimH(xIn,xF,r1,`${fa(G.Lcyl*1e3)} mm`);}
+  dims+=dimH(xF,xThr,r1,`${fa(G.Lconv*1e3)} mm`);
+  dims+=dimH(xThr,xEx,r1,`L = ${fa(G.Ln*1e3)} mm`);
+  dims+=dimH(xIn,xEx,r2,`Total = ${fa(G.Ltot*1e3)} mm`);
+  dims+=dimV(xIn-30,Yu(rc),Yl(rc),`Ø${fa(2*rc)} mm`,'l');
+  dims+=dimV(xEx+70,Yu(re),Yl(re),`Ø${fa(2*re)} mm`,'r');
+  // title block
+  const tb=H-mB+96, cw=(W-40)/4;
+  const cells=[
+    ['PROPELLANT',esc(PROPS[I.prop].name),`Pc ${fx(I.Pc,2)} MPa · Tc ${fx(I.Tc,0)} K · γ ${I.g} · M ${I.mw}`],
+    ['GEOMETRY',`Dt ${fa(2*rt)} mm · De ${fa(2*re)} mm`,`ε ${fx(R.eps,2)} · ${I.shape==='bell'?`Rao bell ${I.pct} % · θn ${fx(G.thn,1)}° θe ${fx(G.the,1)}°`:`Cone ${I.cone}°`}`],
+    ['PERFORMANCE',`Isp ${fx(R.dsn.isp,1)} s @ ${I.vac?'vac':I.alt+' km'}`,`F ${fa(R.dsn.F/1e3)} kN · Isp vac ${fx(R.vac.isp,1)} s`],
+    ['NOZZLE OPTIMIZER',`${esc(CREATOR.name)}`,`Date ${today()} · units mm`]];
+  const tbx=cells.map((c,i)=>{const x=20+i*cw;return `${i?`<line x1="${x}" y1="${tb}" x2="${x}" y2="${H-20}" stroke="${K}" stroke-width="0.8"/>`:''}<text x="${x+12}" y="${tb+22}" font-size="10" fill="${i===3?RD:B}" font-weight="700" letter-spacing="1.2">${c[0]}</text><text x="${x+12}" y="${tb+44}" font-size="13" fill="${K}" font-weight="600">${c[1]}</text><text x="${x+12}" y="${tb+64}" font-size="10.5" fill="#374151">${c[2]}</text>`;}).join('');
+    return `<svg xmlns="http://www.w3.org/2000/svg" id="profSVG" viewBox="0 0 ${W} ${H.toFixed(0)}" font-family="system-ui,Segoe UI,Arial,sans-serif">
+<defs>
+<marker id="aE" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 1L10 5L0 9z" fill="${B}"/></marker>
+<marker id="aS" viewBox="0 0 10 10" refX="0" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 1L0 5L10 9z" fill="${B}"/></marker>
+<marker id="fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="${RD}"/></marker>
+</defs>
+<rect width="${W}" height="${H.toFixed(0)}" fill="#ffffff"/>
+<text x="20" y="32" font-size="15" font-weight="700" fill="${K}">THRUST CHAMBER CONTOUR</text>
+<text x="20" y="50" font-size="11.5" fill="#374151">Gas-side wall · true scale · origin at throat</text>
+<path d="${fill}" fill="#eef3ff"/>
+<path d="${up}" fill="none" stroke="${K}" stroke-width="2"/>
+<path d="${lo}" fill="none" stroke="${K}" stroke-width="2"/>
+<line x1="${xIn}" y1="${Yu(P[0].r)}" x2="${xIn}" y2="${Yl(P[0].r)}" stroke="${K}" stroke-width="3"/>
+<line x1="${xEx}" y1="${Yu(re)}" x2="${xEx}" y2="${Yl(re)}" stroke="${B}" stroke-width="1.2" stroke-dasharray="5 3"/>
+<line x1="${xIn-14}" y1="${cy}" x2="${xEx+4}" y2="${cy}" stroke="${K}" stroke-width="0.7" stroke-dasharray="14 4 3 4"/>
+<line x1="${xThr}" y1="${Yu(rmax)-6}" x2="${xThr}" y2="${Yl(rt)+8}" stroke="${RD}" stroke-width="1.4" stroke-dasharray="4 3"/>
+<text x="${xThr}" y="${Yu(rmax)-12}" text-anchor="middle" font-size="12" fill="${RD}" font-weight="700">THROAT Ø${fa(2*rt)} mm</text>
+<line x1="${xEx+6}" y1="${cy}" x2="${xEx+48}" y2="${cy}" stroke="${RD}" stroke-width="2" marker-end="url(#fl)"/>
+<text x="${xEx+10}" y="${cy-8}" font-size="11" fill="${RD}" font-weight="600">M ${fx(R.Me,2)}</text>
+<text x="${(xIn+xF)/2>xIn+30?(xIn+xF)/2:xIn+6}" y="${cy-6}" text-anchor="${(xIn+xF)/2>xIn+30?'middle':'start'}" font-size="11" fill="${B}" font-weight="600">CHAMBER</text>
+${dims}
+<rect x="20" y="${tb}" width="${W-40}" height="${H-20-tb}" fill="none" stroke="${K}" stroke-width="1.2"/>
+${tbx}
+</svg>`;
+}
+function renderDrawing(){$('drawBox').innerHTML=svgDrawing();}
+
+/* ═══════════════ ALTITUDE ═══════════════ */
+function altSweep(){
+  const R=RES; const set=new Set([0,1,2,5,10,15,20,25,30,40,50,60,80,100]);
+  if(!R.I.vac) set.add(+R.I.alt);
+  const alts=[...set].filter(a=>a<=1000).sort((a,b)=>a-b);
+  const rows=alts.map(km=>({km,...R.perf(atmP(km))}));
+  rows.push({km:'Vacuum',...R.perf(0)});
+  return rows;
+}
+function renderAlt(){
+  const R=RES, rows=altSweep();
+  $('altTbl').innerHTML=`<thead><tr><th>Altitude (km)</th><th>Pa (kPa)</th><th>Pe/Pa</th><th>C<sub>F</sub></th><th>Isp (s)</th><th>Thrust (kN)</th><th style="text-align:left">Flow regime</th></tr></thead><tbody>${rows.map(r=>{const dsn=(!R.I.vac&&r.km===+R.I.alt)||(R.I.vac&&r.km==='Vacuum');const sep=r.reg.k==='sep';return `<tr${dsn?' class="exit"':''}><td>${r.km}${dsn?' ◂ design':''}</td><td>${fa(r.pa/1e3)}</td><td>${r.pa>0?fa(R.Pe/r.pa):'∞'}</td><td>${fx(r.cf,4)}</td><td class="${sep?'rd':'b'}">${fx(r.isp,1)}${sep?'*':''}</td><td>${fa(r.F/1e3)}${sep?'*':''}</td><td class="u" style="color:${sep||r.reg.k==='over'?'var(--red)':r.reg.k==='opt'?'var(--blue)':'var(--ink)'}">${r.reg.t}</td></tr>`;}).join('')}</tbody>`;
+  // chart
+  const pts=rows.filter(r=>r.km!=='Vacuum');
+  const W=900,H=320,mL=60,mR=24,mT=20,mB=44, maxA=100;
+  const ys=rows.map(r=>r.isp), yMin=Math.floor(Math.min(...ys)/10)*10, yMax=Math.ceil(R.vac.isp/10)*10+10;
+  const X=a=>mL+(Math.min(a,maxA)/maxA)*(W-mL-mR), Y=v=>mT+(1-(v-yMin)/(yMax-yMin))*(H-mT-mB);
+  const line=pts.filter(r=>r.km<=maxA).map((r,i)=>`${i?'L':'M'}${X(r.km).toFixed(1)},${Y(r.isp).toFixed(1)}`).join('');
+  let grid='';
+  const step=(yMax-yMin)>120?40:(yMax-yMin)>60?20:10;
+  for(let v=yMin;v<=yMax;v+=step) grid+=`<line x1="${mL}" y1="${Y(v)}" x2="${W-mR}" y2="${Y(v)}" stroke="#edf0f4"/><text x="${mL-8}" y="${Y(v)+4}" text-anchor="end" font-size="11" fill="#6b7280">${v}</text>`;
+  for(let a=0;a<=maxA;a+=10) grid+=`<line x1="${X(a)}" y1="${mT}" x2="${X(a)}" y2="${H-mB}" stroke="#f3f5f8"/><text x="${X(a)}" y="${H-mB+18}" text-anchor="middle" font-size="11" fill="#6b7280">${a}</text>`;
+  const dsnPt=(!R.I.vac&&R.I.alt<=maxA)?`<circle cx="${X(R.I.alt)}" cy="${Y(R.dsn.isp)}" r="5" fill="#c81e1e"/><text x="${X(R.I.alt)+9}" y="${Y(R.dsn.isp)+16}" font-size="11.5" fill="#c81e1e" font-weight="600">design ${fx(R.dsn.isp,1)} s</text>`:'';
+  const sepPts=pts.filter(r=>r.km<=maxA&&r.reg.k==='sep').map(r=>`<circle cx="${X(r.km)}" cy="${Y(r.isp)}" r="3.5" fill="#fff" stroke="#c81e1e" stroke-width="1.5"/>`).join('');
+  const dots=pts.filter(r=>r.km<=maxA&&r.reg.k!=='sep').map(r=>`<circle cx="${X(r.km)}" cy="${Y(r.isp)}" r="3" fill="#1d4ed8"/>`).join('');
+  $('altChart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" font-family="system-ui,Segoe UI,Arial,sans-serif">
+${grid}
+<line x1="${mL}" y1="${Y(R.vac.isp)}" x2="${W-mR}" y2="${Y(R.vac.isp)}" stroke="#0b0f19" stroke-dasharray="6 4" stroke-width="1"/>
+<text x="${W-mR}" y="${Y(R.vac.isp)-6}" text-anchor="end" font-size="11.5" fill="#0b0f19">vacuum ${fx(R.vac.isp,1)} s</text>
+<path d="${line}" fill="none" stroke="#1d4ed8" stroke-width="2.4"/>
+${dots}${sepPts}${dsnPt}
+<line x1="${mL}" y1="${H-mB}" x2="${W-mR}" y2="${H-mB}" stroke="#0b0f19"/><line x1="${mL}" y1="${mT}" x2="${mL}" y2="${H-mB}" stroke="#0b0f19"/>
+<text x="${(mL+W-mR)/2}" y="${H-6}" text-anchor="middle" font-size="12" fill="#374151">Altitude (km)</text>
+<text x="16" y="${(mT+H-mB)/2}" text-anchor="middle" font-size="12" fill="#374151" transform="rotate(-90 16 ${(mT+H-mB)/2})">Isp (s)</text>
+</svg>${rows.some(r=>r.reg.k==='sep')?'<p class="hint" style="margin:8px 0 0">Hollow red markers and * values: separation likely (Pe &lt; 0.4 Pa); shown as attached-flow estimates only.</p>':''}`;
+}
+
+/* ═══════════════ EXPORTS ═══════════════ */
+function download(name,content,type){
+  const blob=content instanceof Blob?content:new Blob([content],{type});
+  const url=URL.createObjectURL(blob), a=document.createElement('a');
+  a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+function coordRows(){
+  const R=RES,G=R.geo;
+  return G.pts.map((p,i)=>[i+1,p.s,+(p.x*1e3).toFixed(5),+((p.x-G.xinj)*1e3).toFixed(5),+(p.r*1e3).toFixed(5),+(2*p.r*1e3).toFixed(5),+p.ar.toFixed(6),+p.M.toFixed(6),+p.pr.toFixed(7),+(p.pr*R.Pc/1e3).toFixed(4),+p.T.toFixed(2)]);
+}
+const COORD_HDR=['Point','Section','X_from_throat_mm','X_from_injector_mm','R_mm','D_mm','A_over_At','Mach','P_over_Pc','P_kPa','T_K'];
+function exportAs(kind){
+  if(!RES){toast('Calculate a design first');return;}
+  const R=RES,I=R.I,G=R.geo,tag=today();
+  if(kind==='csv'){
+    download(`nozzle_coordinates_${tag}.csv`,[COORD_HDR.join(','),...coordRows().map(r=>r.join(','))].join('\r\n'),'text/csv');
+  }else if(kind==='sw'){
+    download(`nozzle_curve_solidworks_${tag}.txt`,G.pts.map(p=>`${(p.x*1e3).toFixed(5)}\t${(p.r*1e3).toFixed(5)}\t0`).join('\r\n'),'text/plain');
+    toast('Curve Through XYZ Points file (mm)');
+  }else if(kind==='svg'){
+    download(`nozzle_drawing_${tag}.svg`,svgDrawing(),'image/svg+xml');
+  }else if(kind==='copy'){
+    const txt=[COORD_HDR.join('\t'),...coordRows().map(r=>r.join('\t'))].join('\n');
+    const done=()=>toast('Coordinates copied — paste into Excel');
+    if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(txt).then(done,()=>fallbackCopy(txt,done));}else fallbackCopy(txt,done);
+  }else if(kind==='xlsx'){
+    if(typeof XLSX==='undefined'){toast('Excel library did not load — use CSV instead');return;}
+    const wb=XLSX.utils.book_new();
+    const add=(aoa,name,cols)=>{const ws=XLSX.utils.aoa_to_sheet(aoa);if(cols)ws['!cols']=cols.map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws,name);};
+    add([['NOZZLE OPTIMIZER — DESIGN REPORT'],['Generated',new Date().toLocaleString()],['Created by',CREATOR.name],[],
+      ['INPUT','VALUE','UNIT'],['Propellant',PROPS[I.prop].name,''],['Chamber temperature',I.Tc,'K'],['Specific heat ratio',I.g,'—'],['Molar mass',I.mw,'g/mol'],
+      ['Chamber pressure',I.Pc,'MPa'],['c* efficiency',I.eta,'%'],['Contraction ratio',I.ec,'—'],['L*',I.lstar,'m'],['Convergent half-angle',I.conv,'deg'],
+      ['Throat sizing',I.size==='dt'?'Throat diameter':'Target thrust',''],[I.size==='dt'?'Throat diameter':'Target thrust',I.size==='dt'?I.dt:I.F,I.size==='dt'?'mm':'kN'],
+      ['Design altitude',I.vac?'Vacuum':I.alt,I.vac?'':'km'],['Expansion mode',{eps:'Area ratio',opt:'Optimum',pe:'Exit pressure'}[I.exp],''],
+      ['Nozzle shape',I.shape==='bell'?`Rao bell ${I.pct} %`:`Conical ${I.cone} deg`,''],['Upstream / downstream / fillet radius ratio',`${I.ru} / ${I.rd} / ${I.rf}`,'r/rt']],'Inputs',[36,26,8]);
+    add([['QUANTITY','IDEAL','DELIVERED','UNIT'],['c*',R.csI,R.cs,'m/s'],['Mass flow',R.mdotI,R.mdot,'kg/s'],['CF design',R.dsn.cfi,R.dsn.cf,'—'],['CF sea level',R.sl.cfi,R.sl.cf,'—'],['CF vacuum',R.vac.cfi,R.vac.cf,'—'],
+      ['Isp design',R.dsn.ispI,R.dsn.isp,'s'],['Isp sea level',R.sl.ispI,R.sl.isp,'s'],['Isp vacuum',R.vac.ispI,R.vac.isp,'s'],
+      ['Thrust design',R.dsn.Fi/1e3,R.dsn.F/1e3,'kN'],['Thrust sea level',R.sl.Fi/1e3,R.sl.F/1e3,'kN'],['Thrust vacuum',R.vac.Fi/1e3,R.vac.F/1e3,'kN'],
+      ['Divergence factor',1,R.lam,'—'],['Exit Mach',R.Me,R.Me,'—'],['Exit pressure',R.Pe/1e3,R.Pe/1e3,'kPa'],['Ambient pressure (design)',R.Pa/1e3,R.Pa/1e3,'kPa'],['Flow regime (design)',R.dsn.reg.t,R.dsn.reg.t,'']],'Performance',[28,16,16,8]);
+    add([['STATION','MACH','P (kPa)','T (K)','RHO (kg/m3)','V (m/s)','a (m/s)','AREA (cm2)','DIAMETER (mm)'],...R.stations.map(s=>[s.name,s.M,s.P/1e3,s.T,s.rho,s.V,s.a,s.A*1e4,s.D*1e3])],'Stations',[18,10,12,10,12,10,10,12,14]);
+    add([['PARAMETER','VALUE','UNIT'],['Throat diameter',2*G.rt*1e3,'mm'],['Exit diameter',2*G.re*1e3,'mm'],['Chamber diameter',2*G.rc*1e3,'mm'],['Expansion ratio',R.eps,'—'],
+      ['Cylinder length',G.Lcyl*1e3,'mm'],['Convergent length',G.Lconv*1e3,'mm'],['Nozzle (divergent) length',G.Ln*1e3,'mm'],['Total length',G.Ltot*1e3,'mm'],
+      ['Chamber volume',G.Vc*1e6,'cm3'],['Actual L*',G.Vc/R.At,'m'],['Initial wall angle',G.thn,'deg'],['Exit wall angle',G.the,'deg'],
+      ['Upstream throat radius',G.Ru*1e3,'mm'],['Downstream throat radius',G.Rd*1e3,'mm'],['Chamber fillet radius',G.Rf*1e3,'mm']],'Geometry',[28,16,8]);
+    add([COORD_HDR,...coordRows()],'Coordinates',[7,15,18,19,12,12,11,10,11,11,9]);
+    add([['ALTITUDE (km)','Pa (kPa)','Pe/Pa','CF','Isp (s)','THRUST (kN)','REGIME'],...altSweep().map(r=>[r.km,r.pa/1e3,r.pa>0?R.Pe/r.pa:'inf',r.cf,r.isp,r.F/1e3,r.reg.t])],'Altitude',[14,12,10,10,10,12,34]);
+    XLSX.writeFile(wb,`nozzle_report_${tag}.xlsx`);
+  }
+}
+function fallbackCopy(txt,done){
+  const t=document.createElement('textarea');t.value=txt;t.style.position='fixed';t.style.opacity='0';document.body.appendChild(t);t.select();
+  try{document.execCommand('copy');done();}catch(e){toast('Copy failed — use CSV export');}
+  t.remove();
+}
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2200);}
+
+/* ═══════════════ ROUTING & INIT ═══════════════ */
+function route(){
+  const creator=location.hash.replace(/^#\/?/,'')==='creator';
+  $('page-home').hidden=creator; $('page-creator').hidden=!creator;
+  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.route===(creator?'creator':'home')));
+  document.title='Nozzle Optimizer';
+  window.scrollTo(0,0);
+}
+function fillCreator(){
+  $('cName').textContent=CREATOR.name; $('cInit').textContent=CREATOR.initials;
+  $('cPos').innerHTML=esc(CREATOR.position).replace('—','<span>—</span>');
+  $('cPos2').textContent=CREATOR.position;
+  $('cMail').textContent=CREATOR.email; $('cMail').href='mailto:'+CREATOR.email;
+  $('cTags').innerHTML=CREATOR.areas.map(a=>`<span>${esc(a)}</span>`).join('');
+  $('fName').textContent=CREATOR.name;
+  $('cCopy').onclick=()=>{const done=()=>toast('Email copied');if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(CREATOR.email).then(done,()=>fallbackCopy(CREATOR.email,done));else fallbackCopy(CREATOR.email,done);};
+}
+function resetAll(){
+  $('prop').value='lox-rp1'; applyProp();
+  Object.entries(DEFAULTS).forEach(([k,v])=>{$(k).value=v;});
+  $('vac').checked=false; $('alt').disabled=false;
+  setSeg('size','dt');setSeg('exp','eps');setSeg('shape','bell');
+  $('pctV').textContent='80 %'; $('coneV').textContent='15.0°';
+  run();
+}
+function init(){
+  $('prop').innerHTML=Object.entries(PROPS).map(([k,p])=>`<option value="${k}">${esc(p.name)}</option>`).join('');
+  $('prop').addEventListener('change',()=>{applyProp();schedule();});
+  ['tc','gam','mw'].forEach(id=>$(id).addEventListener('input',()=>{const p=PROPS[$('prop').value];if(p&&p.Tc&&(+$('tc').value!==p.Tc||+$('gam').value!==p.g||+$('mw').value!==p.mw)){$('prop').value='custom';updPropNote();}}));
+  document.querySelectorAll('.seg').forEach(sg=>sg.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;setSeg(sg.dataset.group,b.dataset.val);schedule();}));
+  $('form').addEventListener('input',schedule);
+  $('pct').addEventListener('input',()=>{$('pctV').textContent=$('pct').value+' %';});
+  $('cone').addEventListener('input',()=>{$('coneV').textContent=(+$('cone').value).toFixed(1)+'°';});
+  $('vac').addEventListener('change',()=>{$('alt').disabled=$('vac').checked;});
+  $('calcBtn').onclick=run; $('resetBtn').onclick=resetAll;
+  $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.tab').forEach(t=>t.hidden=t.id!=='tab-'+b.dataset.tab);});
+  document.querySelectorAll('[data-exp]').forEach(b=>b.addEventListener('click',()=>exportAs(b.dataset.exp)));
+  window.addEventListener('hashchange',route);
+  fillCreator(); route(); resetAll();
+}
+if(typeof document!=='undefined') document.addEventListener('DOMContentLoaded',init);
+</script>
+</body>
+</html>
